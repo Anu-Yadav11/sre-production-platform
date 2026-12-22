@@ -15,7 +15,7 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                git branch: 'main', url: 'https://github.com/Anu-Yadav11/sre-production-platform.git'
+                 checkout scm
             }
         }
 
