@@ -1,0 +1,35 @@
+
+# Terraform state and sensitive files
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+crash.*.log
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+
+
+# Local secrets and monitoring credentials
+kubernetes/telegram-secret.yaml
+monitoring/values.yml
+*.tfvars
+**/*.tfstate
+**/*.tfstate.*

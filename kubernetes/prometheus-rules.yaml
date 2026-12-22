@@ -1,0 +1,56 @@
+
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sre-app-alert-rules
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: sre-application-alerts
+      rules:
+
+        # Alert 1: Application unavailable
+        - alert: ApplicationDown
+          expr: |
+            up{namespace="sre-production",service="sre-app-service"} == 0
+            or
+            absent(up{namespace="sre-production",service="sre-app-service"})
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "SRE application is down"
+            description: "Prometheus cannot scrape the sre-app-service target."
+
+        # Alert 2: HTTP 5xx error rate above 5%
+        - alert: HighHTTPErrorRate
+          expr: |
+            (
+              sum(rate(http_requests_total{status=~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(http_requests_total[5m])), 0.001)
+            ) > 0.05
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High HTTP 5xx error rate"
+            description: "Application HTTP 5xx error rate is above 5% for 2 minutes."
+
+        # Alert 3: P95 latency above 500ms
+        - alert: HighResponseLatency
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (le) (
+                rate(http_request_duration_seconds_bucket[5m])
+              )
+            ) > 0.5
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High application response latency"
+            description: "P95 application response latency is above 500 milliseconds."

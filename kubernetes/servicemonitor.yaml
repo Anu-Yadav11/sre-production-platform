@@ -1,0 +1,21 @@
+
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: sre-app-monitor
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - sre-production
+
+  selector:
+    matchLabels:
+      app: sre-app
+
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
