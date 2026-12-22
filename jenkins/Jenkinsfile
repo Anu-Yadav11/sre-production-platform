@@ -1,0 +1,103 @@
+
+pipeline {
+    agent any
+
+    environment {
+        AWS_REGION    = 'us-east-1'
+        ECR_REGISTRY  = '853452245709.dkr.ecr.us-east-1.amazonaws.com'
+        ECR_REPOSITORY = 'sre-production-platform-app'
+        IMAGE_TAG     = "${BUILD_NUMBER}"
+        CLUSTER_NAME  = 'sre-production-platform-eks'
+        NAMESPACE     = 'sre-production'
+        DEPLOYMENT    = 'sre-app'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                git branch: 'main', url: 'https://github.com/Anu-Yadav11/sre-production-platform.git'
+            }
+        }
+
+        stage('Validate Tools and AWS Access') {
+            steps {
+                sh '''
+                    set -e
+                    docker --version
+                    aws --version
+                    kubectl version --client
+                    aws sts get-caller-identity
+                '''
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                sh '''
+                    set -e
+                    docker build -t ${ECR_REPOSITORY}:${IMAGE_TAG} ./application
+                '''
+            }
+        }
+
+        stage('Login and Push to ECR') {
+            steps {
+                sh '''
+                    set -e
+
+                    aws ecr get-login-password --region ${AWS_REGION} |
+                    docker login --username AWS --password-stdin ${ECR_REGISTRY}
+
+                    docker tag ${ECR_REPOSITORY}:${IMAGE_TAG} \
+                        ${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}
+
+                    docker push ${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}
+                '''
+            }
+        }
+
+        stage('Configure EKS Access') {
+            steps {
+                sh '''
+                    set -e
+                    aws eks update-kubeconfig \
+                        --region ${AWS_REGION} \
+                        --name ${CLUSTER_NAME}
+
+                    kubectl get nodes
+                '''
+            }
+        }
+
+        stage('Deploy to EKS') {
+            steps {
+                sh '''
+                    set -e
+
+                    CONTAINER_NAME=$(kubectl get deployment ${DEPLOYMENT} \
+                        -n ${NAMESPACE} \
+                        -o jsonpath='{.spec.template.spec.containers[0].name}')
+
+                    kubectl set image deployment/${DEPLOYMENT} \
+                        ${CONTAINER_NAME}=${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG} \
+                        -n ${NAMESPACE}
+
+                    kubectl rollout status deployment/${DEPLOYMENT} \
+                        -n ${NAMESPACE} --timeout=180s
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Deployment successful. Image tag: ${IMAGE_TAG}"
+        }
+        failure {
+            echo 'Pipeline failed. Check the stage logs for details.'
+        }
+        always {
+            sh 'docker logout ${ECR_REGISTRY} || true'
+        }
+    }
+}
